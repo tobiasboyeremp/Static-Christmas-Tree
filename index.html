@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Merry Christmas</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --leaf: #2ecc71;
+    --leaf-dark: #1e9e55;
+    --trunk: #8b5a2b;
+    --star: #ffd93b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: #e8e8e8;
+    font-family: "Courier New", Consolas, Menlo, monospace;
+    overflow: hidden;
+  }
+  #snow {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+  main {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.2rem;
+    padding: 1rem;
+  }
+  pre#tree {
+    font-size: clamp(10px, 2.2vw, 20px);
+    line-height: 1.15;
+    font-weight: bold;
+    text-align: left;
+    white-space: pre;
+  }
+  .leaf  { color: var(--leaf); }
+  .leaf2 { color: var(--leaf-dark); }
+  .trunk { color: var(--trunk); }
+  .base  { color: #a0522d; }
+  .star {
+    color: var(--star);
+    text-shadow: 0 0 8px var(--star), 0 0 18px #ffb300;
+    animation: glow 1.6s ease-in-out infinite alternate;
+  }
+  .light {
+    animation: twinkle 1.4s ease-in-out infinite;
+  }
+  .red    { color: #ff4d4d; text-shadow: 0 0 6px #ff4d4d; }
+  .blue   { color: #4db8ff; text-shadow: 0 0 6px #4db8ff; }
+  .yellow { color: #ffe14d; text-shadow: 0 0 6px #ffe14d; }
+  .pink   { color: #ff7ce5; text-shadow: 0 0 6px #ff7ce5; }
+  .orange { color: #ffa94d; text-shadow: 0 0 6px #ffa94d; }
+  .white  { color: #ffffff; text-shadow: 0 0 6px #ffffff; }
+  .gift1 { color: #ff4d4d; }
+  .gift2 { color: #4db8ff; }
+  .gift3 { color: #c77dff; }
+  .ribbon { color: #ffe14d; }
+
+  @keyframes twinkle {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.25; }
+  }
+  @keyframes glow {
+    from { opacity: 0.85; transform: scale(1); }
+    to   { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<main>
+  <pre id="tree" aria-label="ASCII art Christmas tree"></pre>
+</main>
+
+<script>
+(function () {
+  // ---------- Build the tree ----------
+  const HEIGHT = 16;                 // rows of foliage
+  const WIDTH = HEIGHT * 2 + 1;      // widest row
+  const lightColors = ["red", "blue", "yellow", "pink", "orange", "white"];
+  const ornaments = ["o", "@", "*", "+", "O"];
+
+  const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const pad = n => " ".repeat(Math.max(0, n));
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+  let html = "";
+
+  // Star
+  const center = HEIGHT + 1;
+  html += pad(center - 1) + '<span class="star">\\|/</span>\n';
+  html += pad(center - 2) + '<span class="star">--★--</span>\n';
+  html += pad(center - 1) + '<span class="star">/|\\</span>\n';
+
+  // Foliage
+  for (let row = 0; row < HEIGHT; row++) {
+    const width = row * 2 + 1;
+    let line = pad(center - row);
+    for (let i = 0; i < width; i++) {
+      // Edges of each row use slashes for a cleaner silhouette
+      if (width > 1 && i === 0) { line += '<span class="leaf2">/</span>'; continue; }
+      if (width > 1 && i === width - 1) { line += '<span class="leaf2">\\</span>'; continue; }
+
+      if (Math.random() < 0.18) {
+        const color = pick(lightColors);
+        const delay = (Math.random() * 1.4).toFixed(2);
+        const dur = (0.9 + Math.random() * 1.4).toFixed(2);
+        line += `<span class="light ${color}" style="animation-delay:${delay}s;animation-duration:${dur}s">${esc(pick(ornaments))}</span>`;
+      } else {
+        const cls = (row + i) % 3 === 0 ? "leaf2" : "leaf";
+        const ch = Math.random() < 0.5 ? "^" : "*";
+        line += `<span class="${cls}">${ch}</span>`;
+      }
+    }
+    html += line + "\n";
+  }
+
+  // Trunk
+  for (let t = 0; t < 3; t++) {
+    html += pad(center - 2) + '<span class="trunk">|||||</span>\n';
+  }
+
+  // Gifts + base
+  const gifts =
+    '<span class="gift1">[</span><span class="ribbon">#</span><span class="gift1">]</span> ' +
+    '<span class="gift2">[=</span><span class="ribbon">%</span><span class="gift2">=]</span> ' +
+    '<span class="gift3">[</span><span class="ribbon">+</span><span class="gift3">]</span>';
+  html += pad(center - 14) + gifts + "  " + gifts.replace(/gift1/g, "tmp").replace(/gift3/g, "gift1").replace(/tmp/g, "gift3") + "\n";
+  html += pad(center - HEIGHT + 2) + '<span class="base">' + "~".repeat(WIDTH - 4) + "</span>\n";
+
+  document.getElementById("tree").innerHTML = html;
+
+  // ---------- Snow ----------
+  const canvas = document.getElementById("snow");
+  const ctx = canvas.getContext("2d");
+  let flakes = [];
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const count = Math.floor((canvas.width * canvas.height) / 9000);
+    flakes = Array.from({ length: count }, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      r: Math.random() * 2 + 0.6,
+      speed: Math.random() * 0.8 + 0.3,
+      drift: Math.random() * 0.6 - 0.3,
+      phase: Math.random() * Math.PI * 2
+    }));
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    for (const f of flakes) {
+      f.phase += 0.01;
+      f.y += f.speed;
+      f.x += f.drift + Math.sin(f.phase) * 0.3;
+      if (f.y > canvas.height) { f.y = -5; f.x = Math.random() * canvas.width; }
+      if (f.x > canvas.width) f.x = 0;
+      if (f.x < 0) f.x = canvas.width;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener("resize", resize);
+  resize();
+  draw();
+})();
+</script>
+</body>
+</html>
