@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Happy New Year</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: #0b1020;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    cursor: crosshair;
+  }
+  #overlay {
+    position: fixed;
+    left: 0; right: 0;
+    bottom: 6vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.8rem;
+    pointer-events: none;
+    font-family: "Courier New", Consolas, Menlo, monospace;
+    font-weight: bold;
+  }
+  #year {
+    font-size: clamp(8px, 1.8vw, 18px);
+    line-height: 1.05;
+    white-space: pre;
+  }
+  #countdown {
+    font-size: clamp(14px, 3vw, 28px);
+    color: #e8e8e8;
+    letter-spacing: 0.08em;
+    text-align: center;
+  }
+  #countdown .num { color: #ffe14d; text-shadow: 0 0 8px #ffe14d; }
+  #countdown .unit { color: #8a93b8; margin-right: 0.6em; }
+</style>
+</head>
+<body>
+<canvas id="sky" aria-label="ASCII art fireworks"></canvas>
+<div id="overlay">
+  <pre id="year" aria-label="2027"></pre>
+  <div id="countdown" aria-live="polite"></div>
+</div>
+
+<script>
+(function () {
+  const BG = "#0b1020";
+  const COLORS = ["#ff4d4d", "#4db8ff", "#ffe14d", "#ff7ce5", "#ffa94d", "#2ecc71", "#c77dff", "#ffffff"];
+  const GRAVITY = 0.045;
+
+  const canvas = document.getElementById("sky");
+  const ctx = canvas.getContext("2d");
+  let W, H, cell, cellH, dpr;
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Character grid size scales with the screen, like the tree page
+    const fontSize = Math.max(10, Math.min(20, W * 0.022));
+    ctx.font = `bold ${fontSize}px "Courier New", Consolas, Menlo, monospace`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    cell = Math.ceil(ctx.measureText("M").width);
+    cellH = Math.ceil(fontSize * 1.15);
+  }
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const snapX = x => Math.round(x / cell) * cell;
+  const snapY = y => Math.round(y / cellH) * cellH;
+
+  const rockets = [];
+  const particles = [];
+
+  function launch(x, targetY) {
+    rockets.push({
+      x: snapX(x ?? rand(W * 0.12, W * 0.88)),
+      y: H + cellH,
+      vy: -rand(7, 9.5) * (H / 800 + 0.4),
+      targetY: targetY ?? rand(H * 0.12, H * 0.45),
+      color: pick(COLORS)
+    });
+  }
+
+  function explode(r) {
+    const type = pick(["sphere", "sphere", "ring", "willow", "double"]);
+    const color = r.color;
+    const color2 = pick(COLORS);
+    const count = type === "ring" ? 36 : Math.floor(rand(55, 85));
+    const power = rand(3.2, 4.6) * (Math.min(W, H) / 700 + 0.5);
+
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 + rand(-0.05, 0.05);
+      let speed;
+      if (type === "ring") speed = power;
+      else if (type === "double") speed = power * (i % 2 ? 1 : 0.55);
+      else speed = power * Math.sqrt(Math.random());
+
+      particles.push({
+        x: r.x, y: r.y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        decay: type === "willow" ? rand(0.006, 0.01) : rand(0.012, 0.02),
+        drag: type === "willow" ? 0.975 : 0.965,
+        gravity: type === "willow" ? GRAVITY * 1.4 : GRAVITY,
+        color: type === "double" && i % 2 === 0 ? color2 : color,
+        flicker: Math.random() < 0.35
+      });
+    }
+    // Bright core flash
+    particles.push({ x: r.x, y: r.y, vx: 0, vy: 0, life: 1, decay: 0.08, drag: 1, gravity: 0, color: "#ffffff", core: true });
+  }
+
+  // Character chosen by how much life a spark has left
+  function sparkChar(life) {
+    if (life > 0.75) return "*";
+    if (life > 0.5)  return "+";
+    if (life > 0.28) return "o";
+    if (life > 0.12) return ".";
+    return "`";
+  }
+
+  function drawChar(ch, x, y, color, alpha, glow) {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = glow;
+    ctx.fillText(ch, snapX(x), snapY(y));
+  }
+
+  let nextLaunch = 0;
+  let celebrating = false;
+
+  // ---------- "2027" in ASCII block digits ----------
+  const TARGET_YEAR = 2027;
+  const FONT = {
+    "0": [" ### ", "#   #", "#   #", "#   #", "#   #", "#   #", " ### "],
+    "2": [" ### ", "#   #", "    #", "   # ", "  #  ", " #   ", "#####"],
+    "7": ["#####", "    #", "   # ", "  #  ", " #   ", " #   ", " #   "]
+  };
+  const digitColors = ["#ff4d4d", "#2ecc71", "#4db8ff", "#ffe14d"];
+  const yearEl = document.getElementById("year");
+  const digits = String(TARGET_YEAR).split("");
+  let yearHtml = "";
+  for (let row = 0; row < 7; row++) {
+    yearHtml += digits.map((d, i) => {
+      const c = digitColors[i % digitColors.length];
+      return `<span style="color:${c};text-shadow:0 0 8px ${c}">${FONT[d][row]}</span>`;
+    }).join("  ") + "\n";
+  }
+  yearEl.innerHTML = yearHtml;
+
+  // ---------- Countdown to midnight, Jan 1 (visitor's local time) ----------
+  const target = new Date(TARGET_YEAR, 0, 1, 0, 0, 0);
+  const cdEl = document.getElementById("countdown");
+  const two = n => String(n).padStart(2, "0");
+
+  function updateCountdown() {
+    const diff = target - new Date();
+    if (diff <= 0) {
+      if (!celebrating) {
+        celebrating = true;
+        cdEl.innerHTML = '<span class="num">Happy New Year!</span>';
+        for (let i = 0; i < 6; i++) setTimeout(() => launch(), i * 120);
+      }
+      return;
+    }
+    const s = Math.floor(diff / 1000);
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    cdEl.innerHTML =
+      `<span class="num">${d}</span><span class="unit">d</span>` +
+      `<span class="num">${two(h)}</span><span class="unit">h</span>` +
+      `<span class="num">${two(m)}</span><span class="unit">m</span>` +
+      `<span class="num">${two(sec)}</span><span class="unit" style="margin-right:0">s</span>`;
+  }
+  updateCountdown();
+  setInterval(updateCountdown, 250);
+
+  function frame(t) {
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, W, H);
+
+    if (t > nextLaunch) {
+      launch();
+      if (Math.random() < 0.25) launch(); // occasional pair
+      nextLaunch = t + (celebrating ? rand(150, 450) : rand(450, 1300));
+    }
+
+    // Rockets
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const r = rockets[i];
+      r.y += r.vy;
+      r.vy *= 0.99;
+      drawChar("^", r.x, r.y, r.color, 1, 10);
+      drawChar("|", r.x, r.y + cellH, "#ffd08a", 0.8, 4);
+      drawChar(Math.random() < 0.5 ? "'" : ".", r.x + (Math.random() < 0.5 ? -cell : cell) * (Math.random() < 0.3 ? 1 : 0), r.y + cellH * 2, "#ffa94d", 0.6, 0);
+      if (r.y <= r.targetY || r.vy > -1.5) {
+        explode(r);
+        rockets.splice(i, 1);
+      }
+    }
+
+    // Sparks
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.vx *= p.drag;
+      p.vy = p.vy * p.drag + p.gravity;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= p.decay;
+      if (p.life <= 0 || p.y > H + cellH) { particles.splice(i, 1); continue; }
+
+      if (p.core) {
+        drawChar("@", p.x, p.y, p.color, p.life, 20);
+        continue;
+      }
+      let alpha = Math.min(1, p.life * 1.4);
+      if (p.flicker && p.life < 0.5 && Math.random() < 0.4) alpha *= 0.2;
+      drawChar(sparkChar(p.life), p.x, p.y, p.color, alpha, p.life > 0.5 ? 8 : 3);
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  // Click or tap to launch one where you point
+  canvas.addEventListener("pointerdown", e => launch(e.clientX, e.clientY));
+
+  window.addEventListener("resize", resize);
+  resize();
+  launch();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
